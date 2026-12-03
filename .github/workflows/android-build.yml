@@ -12,6 +12,9 @@ jobs:
     name: Build Debug APK
     runs-on: ubuntu-latest
 
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8"
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -25,8 +28,28 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK Licenses
-        run: yes | sdkmanager --licenses || true
+      - name: Accept Android SDK Licenses and Install SDK 36.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$(command -v sdkmanager || true)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER (ANDROID_HOME=$SDK_ROOT)"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
 
       - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v4
@@ -48,10 +71,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 --stacktrace
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleDebug --no-daemon --max-workers=2 --stacktrace
 
       - name: Verify Debug APK Output
         run: |
@@ -74,19 +97,26 @@ jobs:
           retention-days: 30
 
       - name: Build Signed Release APK (Optional when Secrets are configured)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+        id: release_build
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEYSTORE_PATH: ${{ github.workspace }}/release-upload-key.jks
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "${KEYSTORE_PATH}"
-          ./gradlew :app:assembleRelease --stacktrace
-          mkdir -p dist-release
-          cp app/build/outputs/apk/release/app-release.apk dist-release/my-business-release.apk
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            echo "${KEYSTORE_BASE64}" | base64 -d > "${KEYSTORE_PATH}"
+            ./gradlew :app:assembleRelease --no-daemon --max-workers=2 --stacktrace
+            mkdir -p dist-release
+            cp app/build/outputs/apk/release/app-release.apk dist-release/my-business-release.apk
+            echo "built_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Signing secrets not configured; skipping optional signed release APK."
+            echo "built_release=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload Signed Release APK (Optional)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+        if: steps.release_build.outputs.built_release == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: my-business-release-apk
@@ -101,5 +131,6 @@ jobs:
           path: |
             app/build/reports/
             app/build/outputs/logs/
+            app/build/test-results/
           if-no-files-found: ignore
           retention-days: 14

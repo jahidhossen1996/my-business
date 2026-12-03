@@ -12,7 +12,7 @@ import com.example.data.repository.BusinessRepository
 import com.example.data.repository.OperationResult
 import com.example.data.repository.OrderLineDraft
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,7 +45,7 @@ class BusinessRepositoryTest {
     }
 
     @Test
-    fun `seedInitialProducts inserts exact 9 date varieties with zero fake orders`() = runTest {
+    fun `seedInitialProducts inserts exact 9 date varieties with zero fake orders`() = runBlocking {
         AppDatabase.seedInitialProducts(db.productDao())
         val products = repo.activeProductsFlow.first()
         val orders = repo.ordersWithItemsFlow.first()
@@ -59,7 +59,7 @@ class BusinessRepositoryTest {
     }
 
     @Test
-    fun `create edit delete order updates stock atomically and prevents invalid payment`() = runTest {
+    fun `create edit delete order updates stock atomically and prevents invalid payment`() = runBlocking {
         AppDatabase.seedInitialProducts(db.productDao())
         val medjool = db.productDao().getProductByName("MEDJOOL")!!
         val ajwa = db.productDao().getProductByName("AJWA")!!
@@ -129,7 +129,7 @@ class BusinessRepositoryTest {
     }
 
     @Test
-    fun `json backup export restore and validation work reliably`() = runTest {
+    fun `json backup export restore and validation work reliably`() = runBlocking {
         AppDatabase.seedInitialProducts(db.productDao())
         val medjool = db.productDao().getProductByName("MEDJOOL")!!
         repo.saveOrder(
