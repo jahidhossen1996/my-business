@@ -1,0 +1,6 @@
+{
+  "name": "My Business",
+  "description": "Offline-first Business Management System with orders, Excel-style sales ledger, BDT payments, customer dues, inventory tracking, Bangla/English UI, and JSON/CSV/PDF export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
